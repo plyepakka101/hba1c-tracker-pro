@@ -1,9 +1,9 @@
 (function(){
 var $=function(id){return document.getElementById(id)};
-var KG='hba1cpro.glucose.v1', KI='hba1cpro.ir.v1', mem={};
+var KG='hba1cpro.glucose.v1', KI='hba1cpro.ir.v1', KL='hba1cpro.lab.v1', mem={};
 function load(k){try{var s=localStorage.getItem(k);if(s!==null)return JSON.parse(s)}catch(e){}return mem[k]===undefined?null:mem[k]}
 function save(k,v){mem[k]=v;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
-var G=load(KG), I=load(KI);
+var G=load(KG), I=load(KI), LAB=load(KL)||[];
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function pad(n){return n<10?'0'+n:''+n}
 function localInput(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())}
@@ -42,11 +42,24 @@ function hbC(h){return h<5.7?['ปกติ','good']:h<6.5?['เสี่ยง�
 function gC(g){return g<100?['ปกติ','good']:g<126?['เฝ้าระวัง','warn']:['สูง','crit']}
 
 /* คำนวณสถิติ 90 วัน */
+function meanOf(a){var s=0;a.forEach(function(x){s+=x.g});return s/a.length}
+/* ปรับค่าตามผลแล็บ: ส่วนต่างระหว่าง eAG ของแล็บ กับค่าเฉลี่ยน้ำตาลที่บันทึก 90 วันก่อนวันตรวจ
+   ใช้ผลแล็บล่าสุดไม่เกิน 3 ครั้ง ต้องมีบันทึกอย่างน้อย 5 ครั้งในช่วงนั้น */
+function calib(){
+  var offs=[];
+  sorted(LAB).forEach(function(l){
+    var a=G.filter(function(x){return x.t<=l.t+864e5&&x.t>l.t-90*864e5});
+    if(a.length>=5){var m=meanOf(a);offs.push({off:28.7*l.v-46.7-m,n:a.length,mean:m,lab:l})}});
+  if(!offs.length)return null;
+  var use=offs.slice(-3),s=0;use.forEach(function(o){s+=o.off});
+  return{off:s/use.length,k:use.length,last:use[use.length-1]}}
 function stats(){
   var from=Date.now()-90*864e5,a=G.filter(function(x){return x.t>=from});
   if(!a.length)return{n:0};
-  var s=0,m=0;a.forEach(function(x){s+=x.g;if(x.g>m)m=x.g});
-  var avg=s/a.length;return{n:a.length,avg:avg,hb:(avg+46.7)/28.7,max:m,list:a}}
+  var m=0;a.forEach(function(x){if(x.g>m)m=x.g});
+  var avg=meanOf(a),raw=(avg+46.7)/28.7,cal=calib();
+  var post=a.filter(function(x){return x.p==='หลังอาหาร'}).length;
+  return{n:a.length,avg:avg,raw:raw,cal:cal,post:post,hb:cal?(avg+cal.off+46.7)/28.7:raw,max:m,list:a}}
 
 function lineChart(pts,o){
   if(pts.length<2)return '<div class="empty">ต้องมีอย่างน้อย 2 รายการจึงจะแสดงกราฟ</div>';
@@ -76,6 +89,12 @@ function renderHome(){
   var s=stats();
   $('sCnt').textContent=s.n;
   $('sHb').textContent=s.n?r1(s.hb):'—';
+  $('sHbL').textContent=s.cal?'HbA1c ปรับตามแล็บ':'HbA1c โดยประมาณ';
+  $('sHbU').textContent=s.cal?'% (ค่าดิบ '+r1(s.raw)+'%)':'% (จากค่าเฉลี่ย 90 วัน)';
+  var nt='';
+  if(s.n&&s.cal){nt='ปรับตามผลแล็บ '+r1(s.cal.last.lab.v)+'% เมื่อ '+fd(s.cal.last.lab.t)+': ค่าเฉลี่ยที่บันทึกต่ำกว่าค่าที่แล็บบอก '+Math.round(s.cal.off)+' mg/dL จึงบวกส่วนต่างนี้เข้าไปทุกครั้งที่คำนวณ ('+s.cal.k+' ผลแล็บ) ใช้ได้เมื่อวิธีเจาะยังเหมือนเดิม ถ้าเริ่มเจาะหลังอาหารมากขึ้นให้บันทึกผลแล็บใหม่ปรับอีกครั้ง'}
+  else if(s.n){nt='ค่านี้คำนวณจากค่าเฉลี่ยที่เจาะเท่านั้น'+(s.post===0?' และบันทึกไว้เป็นช่วงก่อนอาหารทั้งหมด จึงมักต่ำกว่า HbA1c ที่แล็บตรวจจริง เพราะ HbA1c รวมน้ำตาลหลังอาหารด้วย':'')+' เพิ่มผลแล็บในแท็บ “บันทึกน้ำตาล” เพื่อให้แอปปรับค่าให้ใกล้เคียงของคุณ'}
+  $('calNote').hidden=!nt;$('calNote').textContent=nt;
   $('sAvg').textContent=s.n?Math.round(s.avg):'—';
   $('sMax').textContent=s.n?s.max:'—';
   var pts=s.n?sorted(s.list).map(function(x){return{t:x.t,y:x.g}}):[];
@@ -148,7 +167,7 @@ function reportText(){
   var s=stats(),li=sorted(I).pop(),L=[];
   L.push('รายงาน HbA1c Tracker Pro · '+new Date().toLocaleDateString('th-TH',{day:'numeric',month:'long',year:'numeric'}));
   if(s.n){L.push('ช่วง 90 วัน: บันทึก '+s.n+' ครั้ง, น้ำตาลเฉลี่ย '+Math.round(s.avg)+' mg/dL, สูงสุด '+s.max+' mg/dL');
-    L.push('HbA1c โดยประมาณ '+r1(s.hb)+'% ('+hbC(s.hb)[0]+') เป็นค่าประมาณ ไม่ใช่ผลแล็บ')}
+    L.push('HbA1c โดยประมาณ '+r1(s.hb)+'% ('+hbC(s.hb)[0]+') เป็นค่าประมาณ ไม่ใช่ผลแล็บ'+(s.cal?' (ปรับตามผลแล็บ '+r1(s.cal.last.lab.v)+'%, ค่าดิบ '+r1(s.raw)+'%)':''))}
   else L.push('ยังไม่มีบันทึกน้ำตาลในช่วง 90 วัน');
   if(li){L.push('ดื้ออินซูลินล่าสุด ('+fdt(li.t)+'): น้ำตาลอดอาหาร '+li.g+', อินซูลิน '+li.i+(li.tg?', TG '+li.tg:''));
     L.push('HOMA-IR '+r2(li.homa)+' ('+homaC(li.homa)[0]+'), QUICKI '+r3(li.q)+' ('+qC(li.q)[0]+')'+(li.tyg!=null?', TyG '+r2(li.tyg)+' ('+tC(li.tyg)[0]+')':''));
@@ -162,14 +181,22 @@ function csvText(){
   sorted(G).forEach(function(x){L.push([new Date(x.t).toISOString(),x.g,x.p,'"'+String(x.n||'').replace(/"/g,'""')+'"'].join(','))});
   L.push('');L.push('datetime,fasting_glucose,fasting_insulin,triglycerides,homa_ir,quicki,tyg');
   sorted(I).forEach(function(x){L.push([new Date(x.t).toISOString(),x.g,x.i,x.tg||'',r2(x.homa),r3(x.q),x.tyg!=null?r2(x.tyg):''].join(','))});
+  L.push('');L.push('lab_date,lab_hba1c');
+  sorted(LAB).forEach(function(x){L.push(new Date(x.t).toISOString()+','+x.v)});
   return L.join('\n')}
 function copy(txt,msgEl,ok){
   var box=$('csvBox');
   function fb(){box.hidden=false;box.value=txt;box.focus();box.select();msgEl.textContent='เลือกข้อความให้แล้ว กดคัดลอกด้วยแป้นพิมพ์หรือเมนูของเครื่อง'}
   try{navigator.clipboard.writeText(txt).then(function(){box.hidden=true;msgEl.textContent=ok},fb)}catch(e){fb()}}
 
+function renderLab(){
+  var a=sorted(LAB).reverse();
+  if(!a.length){$('lTable').innerHTML='<div class="empty">ยังไม่มีผลแล็บ</div>';return}
+  var h='<table><tr><th>วันที่ตรวจ</th><th>HbA1c แล็บ</th><th>eAG</th><th></th></tr>';
+  a.forEach(function(x){h+='<tr><td>'+fd(x.t)+' '+new Date(x.t).getFullYear()+'</td><td>'+r2(x.v)+'%</td><td>'+Math.round(28.7*x.v-46.7)+' mg/dL</td><td><button class="btn small danger" data-dell="'+x.id+'">ลบ</button></td></tr>'});
+  $('lTable').innerHTML=h+'</table>'}
 function sampleBar(){$('sampleBar').hidden=!(G.concat(I).some(function(x){return x.s}))}
-function renderAll(){renderHome();renderGTable();renderIR();renderReport();sampleBar()}
+function renderAll(){renderHome();renderLab();renderGTable();renderIR();renderReport();sampleBar()}
 
 /* แท็บ */
 function go(tab){
@@ -181,6 +208,7 @@ document.querySelector('nav').addEventListener('click',function(e){var b=e.targe
 document.addEventListener('click',function(e){
   var b=e.target.closest('[data-go]');if(b){go(b.dataset.go);return}
   b=e.target.closest('[data-delg]');if(b){G=G.filter(function(x){return x.id!==b.dataset.delg});save(KG,G);renderAll();return}
+  b=e.target.closest('[data-dell]');if(b){LAB=LAB.filter(function(x){return x.id!==b.dataset.dell});save(KL,LAB);renderAll();return}
   b=e.target.closest('[data-deli]');if(b){I=I.filter(function(x){return x.id!==b.dataset.deli});save(KI,I);renderAll();return}
   b=e.target.closest('[data-ir]');if(b){var x=G.filter(function(z){return z.id===b.dataset.ir})[0];if(x){$('iG').value=x.g;$('iSrc').textContent='น้ำตาลดึงจากบันทึก '+fdt(x.t);go('ir');calc()}}});
 
@@ -209,8 +237,41 @@ $('copyRep').onclick=function(){copy(reportText(),$('rMsg'),'คัดลอก�
 $('copyCsv').onclick=function(){copy(csvText(),$('rMsg'),'คัดลอก CSV แล้ว วางลง Excel หรือ Google Sheets ได้')};
 $('wipe').onclick=function(){$('wipeAsk').hidden=false};
 $('wipeNo').onclick=function(){$('wipeAsk').hidden=true};
-$('wipeYes').onclick=function(){G=[];I=[];save(KG,G);save(KI,I);$('wipeAsk').hidden=true;renderAll();$('rMsg').textContent='ลบข้อมูลทั้งหมดแล้ว'};
+$('wipeYes').onclick=function(){G=[];I=[];LAB=[];save(KG,G);save(KI,I);save(KL,LAB);$('wipeAsk').hidden=true;renderAll();$('rMsg').textContent='ลบข้อมูลทั้งหมดแล้ว'};
 $('clearSample').onclick=function(){G=G.filter(function(x){return !x.s});I=I.filter(function(x){return !x.s});save(KG,G);save(KI,I);$('iG').value='';renderAll();calc()};
+
+/* ผลแล็บ HbA1c */
+var today=new Date();$('lD').value=today.getFullYear()+'-'+pad(today.getMonth()+1)+'-'+pad(today.getDate());
+$('lSave').onclick=function(){
+  var v=parseFloat($('lV').value),t=new Date($('lD').value+'T12:00:00').getTime();
+  if(!(v>=3&&v<=20)){$('lMsg').textContent='กรอก HbA1c ระหว่าง 3 ถึง 20 %';return}
+  if(isNaN(t)){$('lMsg').textContent='เลือกวันที่ตรวจ';return}
+  LAB.push({id:uid(),t:t,v:v});save(KL,LAB);$('lV').value='';renderAll();
+  var c=calib();$('lMsg').textContent=c?'บันทึกแล้ว แอปปรับค่าให้ใกล้ผลแล็บแล้ว':'บันทึกแล้ว แต่ยังปรับค่าไม่ได้ เพราะมีบันทึกน้ำตาลไม่ถึง 5 ครั้งในช่วง 90 วันก่อนวันตรวจ'};
+
+/* นำเข้า CSV จากแอป HbA1c Tracker เดิม: "วันที่/เวลา","น้ำตาล mg/dL","ช่วงเวลา","หมายเหตุ" */
+function parseThaiDate(s){
+  var m=/^\s*(\d{1,2})\/(\d{1,2})\/(\d{2,4})[ T]+(\d{1,2}):(\d{2})/.exec(s);
+  if(m){var y=+m[3];if(y<100)y+=1957;else if(y>2400)y-=543;return new Date(y,+m[2]-1,+m[1],+m[4],+m[5]).getTime()}
+  var d=new Date(s);return isNaN(d)?NaN:d.getTime()}
+function splitCsv(line){var o=[],c='',q=false;for(var i=0;i<line.length;i++){var ch=line[i];
+  if(ch==='"'){if(q&&line[i+1]==='"'){c+='"';i++}else q=!q}else if(ch===','&&!q){o.push(c);c=''}else c+=ch}o.push(c);return o}
+$('impFile').addEventListener('change',function(e){
+  var f=e.target.files[0];if(!f)return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    var lines=String(rd.result).replace(/^\uFEFF/,'').split(/\r?\n/),add=0,skip=0,seen={};
+    G.forEach(function(x){seen[x.t+'_'+x.g]=1});
+    lines.forEach(function(ln,i){
+      if(!ln.trim()||i===0&&!/^\s*"?\d/.test(ln))return;
+      var c=splitCsv(ln),t=parseThaiDate(c[0]),g=parseFloat(c[1]);
+      if(isNaN(t)||!(g>=20&&g<=800)){skip++;return}
+      if(seen[t+'_'+Math.round(g)]){skip++;return}
+      seen[t+'_'+Math.round(g)]=1;
+      G.push({id:uid(),t:t,g:Math.round(g),p:c[2]||'อื่น ๆ',n:(c[3]||'').trim()});add++});
+    save(KG,G);$('impFile').value='';renderAll();
+    $('impMsg').textContent='นำเข้า '+add+' รายการ'+(skip?' ข้ามที่ซ้ำหรืออ่านไม่ได้ '+skip+' รายการ':'')};
+  rd.readAsText(f)});
 
 renderAll();calc();
 })();

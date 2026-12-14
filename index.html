@@ -27,11 +27,12 @@
 <!-- ภาพรวม -->
 <section id="tab-home" class="grid">
   <div class="grid stats">
-    <div class="card stat hero"><div class="l">HbA1c โดยประมาณ</div><div class="v" id="sHb">—</div><div class="u">% (จากค่าเฉลี่ย 90 วัน)</div></div>
+    <div class="card stat hero"><div class="l" id="sHbL">HbA1c โดยประมาณ</div><div class="v" id="sHb">—</div><div class="u" id="sHbU">% (จากค่าเฉลี่ย 90 วัน)</div></div>
     <div class="card stat"><div class="l">ค่าเฉลี่ยน้ำตาล 90 วัน</div><div class="v" id="sAvg">—</div><div class="u">mg/dL</div></div>
     <div class="card stat"><div class="l">จำนวนครั้งที่บันทึก</div><div class="v" id="sCnt">0</div><div class="u">รายการ</div></div>
     <div class="card stat"><div class="l">ค่าสูงสุด 90 วัน</div><div class="v" id="sMax">—</div><div class="u">mg/dL</div></div>
   </div>
+  <p class="insight" id="calNote" hidden style="margin:0"></p>
   <div class="grid two">
     <div class="card"><h2>แนวโน้มระดับน้ำตาล</h2><div id="chartG"></div></div>
     <div class="card"><h2>ภาวะดื้ออินซูลินล่าสุด</h2><div id="homeIR"></div></div>
@@ -52,6 +53,23 @@
     </div>
     <div class="row"><button class="btn" id="gSave">บันทึก</button></div>
     <p class="hint" id="gMsg" aria-live="polite">ค่าที่บันทึกในช่วง “ตอนเช้า” ใช้เป็นน้ำตาลขณะอดอาหารในเครื่องคำนวณดื้ออินซูลินได้</p>
+  </div>
+  <div class="card">
+    <h2>ผลตรวจ HbA1c จากห้องแล็บ</h2>
+    <p class="hint" style="margin:0 0 10px">ใส่ผลแล็บเพื่อให้แอปปรับ HbA1c ที่ประเมินให้ใกล้ค่าจริงของคุณ ต้องมีบันทึกน้ำตาลอย่างน้อย 5 ครั้งในช่วง 90 วันก่อนวันตรวจ</p>
+    <div class="fields">
+      <div><label for="lD">วันที่ตรวจ</label><input type="date" id="lD"></div>
+      <div><label for="lV">HbA1c (%)</label><input type="number" id="lV" inputmode="decimal" step="0.01" min="3" max="20" placeholder="เช่น 8.02"></div>
+    </div>
+    <div class="row"><button class="btn" id="lSave">บันทึกผลแล็บ</button></div>
+    <p class="hint" id="lMsg" aria-live="polite"></p>
+    <div class="tw" id="lTable"></div>
+  </div>
+  <div class="card">
+    <h2>นำเข้าข้อมูลจากแอปเดิม</h2>
+    <p class="hint" style="margin:0 0 10px">เลือกไฟล์ CSV ที่ส่งออกจาก HbA1c Tracker เดิม แอปอ่านวันที่แบบ พ.ศ. ปี 2 หลักได้ และข้ามรายการที่ซ้ำ</p>
+    <input type="file" id="impFile" accept=".csv,text/csv" aria-label="เลือกไฟล์ CSV">
+    <p class="hint" id="impMsg" aria-live="polite"></p>
   </div>
   <div class="card"><h2>ประวัติการตรวจน้ำตาล</h2><div class="tw" id="gTable"></div></div>
 </section>
