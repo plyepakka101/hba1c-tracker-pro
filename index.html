@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e5a8a">
+<title>HbA1c Tracker Pro</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <h1>HbA1c Tracker Pro</h1>
+  <p class="sub">บันทึกน้ำตาลปลายนิ้ว ประเมิน HbA1c และตรวจภาวะดื้ออินซูลินในที่เดียว</p>
+  <p class="notice"><b>สำคัญ:</b> HbA1c ที่แสดงเป็นค่าประมาณจากค่าเฉลี่ยน้ำตาล และค่าดื้ออินซูลินเป็นเพียงตัวชี้วัดเบื้องต้น ไม่ใช่ผลตรวจจากห้องปฏิบัติการ ไม่ควรใช้แทนการวินิจฉัยหรือปรับยาโดยแพทย์</p>
+  <div class="sample" id="sampleBar" hidden><span>กำลังแสดงข้อมูลตัวอย่าง ล้างออกก่อนเริ่มบันทึกค่าจริงของคุณ</span><button class="btn small danger" id="clearSample">ล้างข้อมูลตัวอย่าง</button></div>
+</header>
+
+<nav role="tablist" aria-label="เมนูหลัก">
+  <button role="tab" data-tab="home" aria-selected="true">ภาพรวม</button>
+  <button role="tab" data-tab="log" aria-selected="false">บันทึกน้ำตาล</button>
+  <button role="tab" data-tab="ir" aria-selected="false">ดื้ออินซูลิน</button>
+  <button role="tab" data-tab="hist" aria-selected="false">ประวัติและรายงาน</button>
+</nav>
+
+<!-- ภาพรวม -->
+<section id="tab-home" class="grid">
+  <div class="grid stats">
+    <div class="card stat hero"><div class="l">HbA1c โดยประมาณ</div><div class="v" id="sHb">—</div><div class="u">% (จากค่าเฉลี่ย 90 วัน)</div></div>
+    <div class="card stat"><div class="l">ค่าเฉลี่ยน้ำตาล 90 วัน</div><div class="v" id="sAvg">—</div><div class="u">mg/dL</div></div>
+    <div class="card stat"><div class="l">จำนวนครั้งที่บันทึก</div><div class="v" id="sCnt">0</div><div class="u">รายการ</div></div>
+    <div class="card stat"><div class="l">ค่าสูงสุด 90 วัน</div><div class="v" id="sMax">—</div><div class="u">mg/dL</div></div>
+  </div>
+  <div class="grid two">
+    <div class="card"><h2>แนวโน้มระดับน้ำตาล</h2><div id="chartG"></div></div>
+    <div class="card"><h2>ภาวะดื้ออินซูลินล่าสุด</h2><div id="homeIR"></div></div>
+  </div>
+  <div class="card"><h2>สรุปตามช่วงเวลา</h2><div class="tw" id="periods"></div></div>
+</section>
+
+<!-- บันทึกน้ำตาล -->
+<section id="tab-log" class="grid" hidden>
+  <div class="card">
+    <h2>เพิ่มค่าน้ำตาลปลายนิ้ว</h2>
+    <div class="fields">
+      <div><label for="gT">วันที่ / เวลา</label><input type="datetime-local" id="gT"></div>
+      <div><label for="gV">ค่าน้ำตาล (mg/dL)</label><input type="number" id="gV" inputmode="decimal" min="20" max="800" placeholder="เช่น 112"></div>
+      <div><label for="gP">ช่วงเวลา</label>
+        <select id="gP"><option>ก่อนอาหาร</option><option>หลังอาหาร</option><option>ก่อนนอน</option><option selected>ตอนเช้า</option><option>อื่น ๆ</option></select></div>
+      <div><label for="gN">หมายเหตุ</label><input type="text" id="gN" maxlength="80" placeholder="ไม่บังคับ"></div>
+    </div>
+    <div class="row"><button class="btn" id="gSave">บันทึก</button></div>
+    <p class="hint" id="gMsg" aria-live="polite">ค่าที่บันทึกในช่วง “ตอนเช้า” ใช้เป็นน้ำตาลขณะอดอาหารในเครื่องคำนวณดื้ออินซูลินได้</p>
+  </div>
+  <div class="card"><h2>ประวัติการตรวจน้ำตาล</h2><div class="tw" id="gTable"></div></div>
+</section>
+
+<!-- ดื้ออินซูลิน -->
+<section id="tab-ir" class="grid" hidden>
+  <div class="card">
+    <h2>เครื่องคำนวณภาวะดื้ออินซูลิน</h2>
+    <div class="fields">
+      <div><label for="iT">วันที่ / เวลาที่เจาะเลือด</label><input type="datetime-local" id="iT"></div>
+      <div><label for="iG">น้ำตาลขณะอดอาหาร (mg/dL)</label><input type="number" id="iG" inputmode="decimal" min="20" max="600" placeholder="เช่น 98"></div>
+      <div><label for="iI">อินซูลินขณะอดอาหาร (µU/mL)</label><input type="number" id="iI" inputmode="decimal" step="0.1" min="0.5" max="300" placeholder="เช่น 9.5"></div>
+      <div><label for="iTG">ไตรกลีเซอไรด์ (mg/dL) ไม่บังคับ</label><input type="number" id="iTG" inputmode="decimal" min="20" max="3000" placeholder="เช่น 140"></div>
+    </div>
+    <p class="hint"><span id="iSrc">น้ำตาลขณะอดอาหารดึงจากบันทึกตอนเช้าล่าสุดให้อัตโนมัติ แก้ไขได้</span> · <button class="link" id="iPull">ใช้ค่าตอนเช้าล่าสุดอีกครั้ง</button></p>
+    <div id="iRes"></div>
+    <div class="row"><button class="btn" id="iSave">บันทึกผลนี้</button><button class="btn ghost" id="iClear">ล้างช่อง</button></div>
+    <p class="hint" id="iMsg" aria-live="polite"></p>
+  </div>
+  <div class="grid two">
+    <div class="card"><h2>แนวโน้ม HOMA-IR</h2><div id="chartI"></div></div>
+    <div class="card"><h2>เกณฑ์อ้างอิง</h2>
+      <div class="tw"><table>
+        <tr><th>ตัวชี้วัด</th><th>ปกติ</th><th>เฝ้าระวัง</th><th>ดื้อชัดเจน</th></tr>
+        <tr><td>HOMA-IR</td><td>&lt; 2.0</td><td>2.0 – 2.9</td><td>≥ 3.0</td></tr>
+        <tr><td>QUICKI</td><td>&gt; 0.45</td><td>0.35 – 0.45</td><td>&lt; 0.35</td></tr>
+        <tr><td>TyG index</td><td>&lt; 8.5</td><td>8.5 – 8.9</td><td>≥ 9.0</td></tr>
+      </table></div>
+      <p class="hint">HOMA-IR = น้ำตาล × อินซูลิน ÷ 405 · QUICKI = 1 ÷ (log อินซูลิน + log น้ำตาล) · TyG = ln(ไตรกลีเซอไรด์ × น้ำตาล ÷ 2) เกณฑ์เป็นค่าอ้างอิงทั่วไปสำหรับผู้ใหญ่ ผลจริงขึ้นกับห้องตรวจและการประเมินของแพทย์</p>
+    </div>
+  </div>
+  <div class="card"><h2>ประวัติผลดื้ออินซูลิน</h2><div class="tw" id="iTable"></div></div>
+</section>
+
+<!-- ประวัติและรายงาน -->
+<section id="tab-hist" class="grid" hidden>
+  <div class="card">
+    <h2>รายงานสรุป</h2>
+    <div id="report"></div>
+    <div class="row">
+      <button class="btn" id="copyRep">คัดลอกรายงาน</button>
+      <button class="btn ghost" id="copyCsv">คัดลอก CSV</button>
+      <button class="btn danger" id="wipe">ลบข้อมูลทั้งหมด</button>
+    </div>
+    <p class="hint" id="rMsg" aria-live="polite">คัดลอกแล้ววางลง Word, Excel หรือแอปแชทเพื่อส่งให้แพทย์</p>
+    <div id="wipeAsk" hidden class="insight">ลบบันทึกน้ำตาลและผลดื้ออินซูลินทั้งหมดบนเครื่องนี้ ย้อนกลับไม่ได้
+      <div class="row"><button class="btn danger" id="wipeYes">ยืนยันลบทั้งหมด</button><button class="btn ghost" id="wipeNo">ยกเลิก</button></div></div>
+    <textarea id="csvBox" hidden readonly aria-label="ข้อความสำหรับคัดลอก"></textarea>
+  </div>
+</section>
+
+<p class="hint" style="margin-top:20px">สูตร: eAG (mg/dL) = 28.7 × HbA1c − 46.7 ดังนั้น HbA1c โดยประมาณ = (ค่าเฉลี่ยน้ำตาล + 46.7) ÷ 28.7 · ข้อมูลเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น ไม่ส่งขึ้นเซิร์ฟเวอร์</p>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
